@@ -369,12 +369,6 @@ async function runOpen() {
   }
 }
 
-// The object `api.init()` resolves to. Exposes `.send(name, args)`,
-// which can dispatch *internal* (non-typed-public-API) handlers by name.
-// This is an undocumented escape hatch: it may
-// break across @actual-app/api upgrades.
-let internalApi = null;
-
 async function openBudget() {
   const serverURL = mustEnvOrThrow("ACTUAL_SERVER_URL");
   const password = mustEnvOrThrow("ACTUAL_PASSWORD");
@@ -384,7 +378,7 @@ async function openBudget() {
 
   fs.mkdirSync(dataDir, { recursive: true });
 
-  internalApi = await api.init({
+  await api.init({
     dataDir,
     serverURL,
     password,
@@ -450,7 +444,7 @@ async function main() {
 
   fs.mkdirSync(dataDir, { recursive: true });
 
-  internalApi = await api.init({
+  await api.init({
     dataDir,
     serverURL,
     password,
@@ -760,39 +754,17 @@ async function getCategoryProjection({ categoryId, month }) {
   if (!categoryId) throwApi("missing-category-id", "categoryId is required");
   if (!month) throwApi("missing-month", "month is required");
 
-  const { data } = await api.aqlQuery(
-    api.q("categories").filter({ id: categoryId }).select(["id", "goal_def"]),
-  );
-
-  const goalDefRaw = data[0] && data[0].goal_def;
-  if (!goalDefRaw) {
-    return { budgeted: null };
-  }
-
-  let templates;
   try {
-    templates = JSON.parse(goalDefRaw);
+    const budgeted = await api.getCategoryTemplateAmount(month, categoryId);
+    return { budgeted: Number(budgeted) };
   } catch (err) {
-    throwApi(
-      "bad-goal-def",
-      `category ${categoryId} has an unparseable goal_def: ${err.message}`,
-    );
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.includes("has no template")) {
+      return { budgeted: null };
+    }
+
+    throwApi("category-template-failed", message);
   }
-
-  if (!internalApi) {
-    throwApi(
-      "internal-api-unavailable",
-      "bridge internal API handle is not available (api.init() returned nothing usable)",
-    );
-  }
-
-  const result = await internalApi.send("budget/dry-run-category-template", {
-    month,
-    categoryId,
-    templates,
-  });
-
-  return { budgeted: Number(result.budgeted) };
 }
 
 async function ensurePayee({ name }) {
