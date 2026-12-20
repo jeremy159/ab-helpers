@@ -1,5 +1,5 @@
 # Stage 1: compile Rust
-FROM rust:1.94-bookworm AS rust-builder
+FROM rust:1.100.1-bookworm AS rust-builder
 RUN apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends pkg-config libssl-dev \
